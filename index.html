@@ -1,0 +1,1083 @@
+<!DOCTYPE html>
+<html lang="ko">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>중위도 저기압 발달 시뮬레이터</title>
+<link href="https://fonts.googleapis.com/css2?family=Noto+Sans+KR:wght@300;400;500;700&family=JetBrains+Mono:wght@400;600&display=swap" rel="stylesheet">
+<script src="https://cdn.jsdelivr.net/npm/chart.js@4.4.0/dist/chart.umd.min.js"></script>
+<style>
+  :root {
+    --bg-deep:    #06090f;
+    --bg-panel:   #0d1420;
+    --bg-card:    #111927;
+    --bg-card2:   #162030;
+    --border:     #1e2e42;
+    --border-hl:  #2a4060;
+    --text-pri:   #e8f0fa;
+    --text-sec:   #7a9fc0;
+    --text-dim:   #3a5070;
+    --accent-blue:#3b9eff;
+    --accent-cyan:#0fd4d4;
+    --warm-red:   #ff5c40;
+    --warm-org:   #ff9940;
+    --cold-blue:  #40aaff;
+    --cold-cyan:  #60e8ff;
+    --purple:     #a855f7;
+    --green:      #22c55e;
+    --font-body:  'Noto Sans KR', sans-serif;
+    --font-mono:  'JetBrains Mono', monospace;
+  }
+  * { box-sizing: border-box; margin: 0; padding: 0; }
+
+  body {
+    background: var(--bg-deep);
+    color: var(--text-pri);
+    font-family: var(--font-body);
+    min-height: 100vh;
+    overflow-x: hidden;
+  }
+
+  /* ── HEADER ─────────────────────────────────────── */
+  header {
+    padding: 18px 32px;
+    background: linear-gradient(180deg, rgba(13,20,32,0.98) 0%, rgba(13,20,32,0.0) 100%);
+    position: sticky; top: 0; z-index: 100;
+    border-bottom: 0.5px solid var(--border);
+    display: flex; align-items: center; gap: 16px;
+  }
+  .header-badge {
+    width: 36px; height: 36px; border-radius: 50%;
+    background: radial-gradient(circle at 40% 40%, var(--accent-cyan), var(--accent-blue) 60%, #1a3a6a);
+    display: flex; align-items: center; justify-content: center;
+    font-size: 18px; box-shadow: 0 0 16px rgba(59,158,255,0.4);
+    flex-shrink: 0;
+  }
+  header h1 { font-size: 17px; font-weight: 500; letter-spacing: -0.3px; }
+  header .sub { font-size: 11px; color: var(--text-sec); font-family: var(--font-mono); margin-top: 1px; }
+  .stage-indicator {
+    margin-left: auto; display: flex; gap: 6px; align-items: center;
+  }
+  .dot {
+    width: 8px; height: 8px; border-radius: 50%;
+    background: var(--border-hl); transition: all .4s;
+  }
+  .dot.active { background: var(--accent-cyan); box-shadow: 0 0 8px var(--accent-cyan); transform: scale(1.3); }
+  .dot.passed { background: var(--text-sec); }
+
+  /* ── MAIN LAYOUT ─────────────────────────────────── */
+  .main-grid {
+    display: grid;
+    grid-template-columns: 340px 1fr;
+    grid-template-rows: auto auto;
+    gap: 14px;
+    padding: 16px 24px 24px;
+    max-width: 1400px; margin: 0 auto;
+  }
+
+  /* ── CONTROL PANEL ───────────────────────────────── */
+  .control-panel {
+    grid-row: 1 / 3;
+    display: flex; flex-direction: column; gap: 12px;
+  }
+
+  .card {
+    background: var(--bg-card);
+    border: 0.5px solid var(--border);
+    border-radius: 12px;
+    padding: 16px 18px;
+  }
+  .card-title {
+    font-size: 11px; font-weight: 500; letter-spacing: 0.8px;
+    color: var(--text-sec); text-transform: uppercase; margin-bottom: 14px;
+    display: flex; align-items: center; gap: 6px;
+  }
+  .card-title::before {
+    content: ''; width: 3px; height: 12px;
+    background: var(--accent-blue); border-radius: 2px; flex-shrink: 0;
+  }
+
+  /* Big pressure display */
+  .pressure-display {
+    text-align: center; margin-bottom: 14px;
+  }
+  .pressure-val {
+    font-family: var(--font-mono); font-size: 52px; font-weight: 600;
+    line-height: 1; letter-spacing: -2px;
+    background: linear-gradient(135deg, var(--accent-cyan), var(--accent-blue));
+    -webkit-background-clip: text; -webkit-text-fill-color: transparent;
+    background-clip: text;
+    transition: all .3s;
+  }
+  .pressure-unit { font-size: 13px; color: var(--text-sec); margin-top: 2px; }
+  .pressure-stage {
+    margin-top: 8px; font-size: 12px; font-weight: 500;
+    padding: 4px 12px; border-radius: 20px; display: inline-block;
+    transition: all .3s;
+  }
+
+  /* Slider */
+  .slider-wrap { position: relative; padding: 4px 0 20px; }
+  .slider-track-bg {
+    height: 6px; border-radius: 3px;
+    background: linear-gradient(90deg,
+      var(--accent-cyan) 0%,
+      var(--accent-blue) 40%,
+      var(--purple) 70%,
+      var(--warm-red) 100%
+    );
+    margin-bottom: 12px; position: relative;
+  }
+  input[type=range] {
+    -webkit-appearance: none; appearance: none;
+    width: 100%; height: 6px;
+    background: transparent;
+    position: absolute; top: 0; left: 0; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; appearance: none;
+    width: 20px; height: 20px; border-radius: 50%;
+    background: var(--bg-deep);
+    border: 2px solid var(--accent-cyan);
+    box-shadow: 0 0 12px rgba(15,212,212,0.5);
+    cursor: pointer; transition: box-shadow .2s;
+  }
+  input[type=range]::-webkit-slider-thumb:hover {
+    box-shadow: 0 0 20px rgba(15,212,212,0.8);
+  }
+  .slider-labels {
+    display: flex; justify-content: space-between;
+    font-family: var(--font-mono); font-size: 10px; color: var(--text-dim);
+    margin-top: 2px;
+  }
+
+  /* Stage info */
+  .stage-card {
+    border-left: 3px solid var(--accent-cyan);
+    padding: 10px 12px;
+    background: var(--bg-card2);
+    border-radius: 0 8px 8px 0;
+    transition: border-color .4s;
+  }
+  .stage-name { font-size: 14px; font-weight: 500; margin-bottom: 4px; }
+  .stage-desc { font-size: 11.5px; color: var(--text-sec); line-height: 1.65; }
+
+  /* Metrics grid */
+  .metrics-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 8px;
+  }
+  .metric-item {
+    background: var(--bg-card2); border-radius: 8px; padding: 10px 12px;
+    border: 0.5px solid var(--border);
+  }
+  .metric-label { font-size: 10px; color: var(--text-sec); margin-bottom: 4px; letter-spacing: 0.3px; }
+  .metric-val {
+    font-family: var(--font-mono); font-size: 16px; font-weight: 600;
+    transition: color .3s;
+  }
+
+  /* Play controls */
+  .controls-row { display: flex; gap: 8px; }
+  .btn {
+    flex: 1; padding: 10px;
+    border: 0.5px solid var(--border-hl);
+    background: var(--bg-card2); color: var(--text-pri);
+    border-radius: 8px; font-family: var(--font-body); font-size: 13px;
+    cursor: pointer; transition: all .2s; font-weight: 500;
+  }
+  .btn:hover { background: var(--border-hl); border-color: var(--accent-blue); }
+  .btn.primary {
+    background: linear-gradient(135deg, rgba(59,158,255,0.2), rgba(15,212,212,0.1));
+    border-color: var(--accent-blue); color: var(--accent-cyan);
+  }
+  .btn.primary:hover { background: linear-gradient(135deg, rgba(59,158,255,0.35), rgba(15,212,212,0.2)); }
+  .btn.danger { border-color: rgba(255,92,64,0.4); color: var(--warm-red); }
+  .btn.danger:hover { background: rgba(255,92,64,0.15); }
+
+  .speed-row {
+    display: flex; align-items: center; gap: 10px; margin-top: 10px;
+  }
+  .speed-label { font-size: 11px; color: var(--text-sec); white-space: nowrap; }
+  .speed-btns { display: flex; gap: 4px; }
+  .speed-btn {
+    padding: 4px 10px; font-size: 11px; font-family: var(--font-mono);
+    border: 0.5px solid var(--border); background: transparent;
+    color: var(--text-sec); border-radius: 6px; cursor: pointer; transition: all .15s;
+  }
+  .speed-btn.active, .speed-btn:hover { border-color: var(--accent-cyan); color: var(--accent-cyan); background: rgba(15,212,212,0.08); }
+
+  /* ── CANVAS AREA ──────────────────────────────────── */
+  .canvas-card {
+    background: var(--bg-card); border: 0.5px solid var(--border);
+    border-radius: 12px; overflow: hidden; position: relative;
+  }
+  .canvas-header {
+    padding: 12px 18px; border-bottom: 0.5px solid var(--border);
+    display: flex; align-items: center; justify-content: space-between;
+    background: var(--bg-panel);
+  }
+  .canvas-title { font-size: 12px; font-weight: 500; color: var(--text-sec); letter-spacing: 0.5px; text-transform: uppercase; }
+  .canvas-badge {
+    font-family: var(--font-mono); font-size: 10px;
+    padding: 3px 8px; border-radius: 10px;
+    background: rgba(59,158,255,0.12); color: var(--accent-blue);
+    border: 0.5px solid rgba(59,158,255,0.25);
+  }
+  #simCanvas {
+    display: block; width: 100%;
+    background: #040a14;
+  }
+
+  /* Legend */
+  .legend {
+    padding: 10px 18px; border-top: 0.5px solid var(--border);
+    display: flex; gap: 16px; flex-wrap: wrap;
+    background: var(--bg-panel);
+  }
+  .legend-item { display: flex; align-items: center; gap: 5px; font-size: 11px; color: var(--text-sec); }
+  .legend-line { width: 22px; height: 3px; border-radius: 2px; }
+  .legend-dot { width: 8px; height: 8px; border-radius: 50%; }
+
+  /* ── CHART AREA ───────────────────────────────────── */
+  .chart-grid {
+    display: grid; grid-template-columns: 1fr 1fr; gap: 14px;
+  }
+  .chart-card {
+    background: var(--bg-card); border: 0.5px solid var(--border);
+    border-radius: 12px; padding: 16px 18px;
+  }
+  .chart-card canvas { margin-top: 12px; }
+
+  /* ── RESPONSIVE ───────────────────────────────────── */
+  @media (max-width: 900px) {
+    .main-grid { grid-template-columns: 1fr; }
+    .control-panel { grid-row: auto; }
+    .chart-grid { grid-template-columns: 1fr; }
+  }
+
+  /* ── ANIMATION HELPERS ───────────────────────────── */
+  @keyframes rotate { to { transform: rotate(360deg); } }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:0.5} }
+  .pulse { animation: pulse 1.5s ease-in-out infinite; }
+
+  /* Scanline overlay for atmospheric feel */
+  .canvas-card::after {
+    content: ''; position: absolute; inset: 0; pointer-events: none;
+    background: repeating-linear-gradient(0deg, transparent, transparent 3px, rgba(0,0,0,0.03) 3px, rgba(0,0,0,0.03) 4px);
+    border-radius: 12px;
+  }
+
+  /* time display */
+  .time-bar {
+    padding: 8px 18px; background: var(--bg-panel);
+    border-bottom: 0.5px solid var(--border);
+    display: flex; gap: 20px; align-items: center;
+  }
+  .time-item { display: flex; gap: 6px; align-items: center; font-size: 11px; }
+  .time-key { color: var(--text-dim); }
+  .time-val { font-family: var(--font-mono); color: var(--text-sec); }
+  .time-val.hi { color: var(--accent-cyan); }
+</style>
+</head>
+<body>
+
+<header>
+  <div class="header-badge">🌀</div>
+  <div>
+    <h1>중위도 저기압 발달 시뮬레이터</h1>
+    <div class="sub">Midlatitude Cyclone Development Simulator · v1.0</div>
+  </div>
+  <div class="stage-indicator" id="stageDots"></div>
+</header>
+
+<div class="main-grid">
+
+  <!-- ── 제어판 ── -->
+  <aside class="control-panel">
+
+    <!-- 기압 슬라이더 -->
+    <div class="card">
+      <div class="card-title">저기압 중심 기압</div>
+      <div class="pressure-display">
+        <div class="pressure-val" id="pressureVal">1013</div>
+        <div class="pressure-unit">hPa</div>
+        <div class="pressure-stage" id="pressureStageLabel">대기 평온</div>
+      </div>
+      <div class="slider-wrap">
+        <div class="slider-track-bg">
+          <input type="range" id="pressureSlider" min="940" max="1013" value="1013" step="1">
+        </div>
+        <div class="slider-labels">
+          <span>940 hPa<br><span style="color:var(--warm-red)">강한 저기압</span></span>
+          <span style="text-align:right">1013 hPa<br><span style="color:var(--accent-cyan)">표준 기압</span></span>
+        </div>
+      </div>
+    </div>
+
+    <!-- 단계 설명 -->
+    <div class="card">
+      <div class="card-title">현재 발달 단계</div>
+      <div class="stage-card" id="stageCard">
+        <div class="stage-name" id="stageName">① 초기 상태</div>
+        <div class="stage-desc" id="stageDesc">따뜻한 기단과 차가운 기단이 수평으로 접하여 정체전선을 형성합니다. 대기는 안정되어 있습니다.</div>
+      </div>
+    </div>
+
+    <!-- 현재 기상 수치 -->
+    <div class="card">
+      <div class="card-title">실시간 기상 수치</div>
+      <div class="metrics-grid">
+        <div class="metric-item">
+          <div class="metric-label">중심 기압</div>
+          <div class="metric-val" id="mPressure" style="color:var(--accent-cyan)">1013 hPa</div>
+        </div>
+        <div class="metric-item">
+          <div class="metric-label">최대 풍속</div>
+          <div class="metric-val" id="mWind" style="color:var(--warm-org)">12 m/s</div>
+        </div>
+        <div class="metric-item">
+          <div class="metric-label">강수 면적</div>
+          <div class="metric-val" id="mRain" style="color:var(--cold-cyan)">0 %</div>
+        </div>
+        <div class="metric-item">
+          <div class="metric-label">전선 길이</div>
+          <div class="metric-val" id="mFront" style="color:var(--purple)">2800 km</div>
+        </div>
+        <div class="metric-item">
+          <div class="metric-label">소용돌이도</div>
+          <div class="metric-val" id="mVort" style="color:var(--warm-red)">0.2 ×10⁻⁴</div>
+        </div>
+        <div class="metric-item">
+          <div class="metric-label">경도풍 반경</div>
+          <div class="metric-val" id="mRadius" style="color:var(--green)">— km</div>
+        </div>
+      </div>
+    </div>
+
+    <!-- 재생 컨트롤 -->
+    <div class="card">
+      <div class="card-title">재생 제어</div>
+      <div class="controls-row">
+        <button class="btn primary" id="playBtn" onclick="togglePlay()">▶ 자동 재생</button>
+        <button class="btn danger" onclick="resetSim()">↺ 초기화</button>
+      </div>
+      <div class="speed-row">
+        <span class="speed-label">재생 속도</span>
+        <div class="speed-btns" id="speedBtns">
+          <button class="speed-btn" onclick="setSpeed(0.5)">0.5×</button>
+          <button class="speed-btn active" onclick="setSpeed(1)">1×</button>
+          <button class="speed-btn" onclick="setSpeed(2)">2×</button>
+          <button class="speed-btn" onclick="setSpeed(4)">4×</button>
+        </div>
+      </div>
+      <div style="margin-top:12px;">
+        <div class="metric-label" style="margin-bottom:6px;">시뮬레이션 시간</div>
+        <div style="font-family:var(--font-mono);font-size:22px;font-weight:600;color:var(--text-pri)" id="simTime">0.0 일</div>
+      </div>
+    </div>
+
+  </aside>
+
+  <!-- ── 시뮬레이션 캔버스 ── -->
+  <div class="canvas-card">
+    <div class="canvas-header">
+      <span class="canvas-title">🌍 대기 단면 시뮬레이션 (북반구 중위도)</span>
+      <span class="canvas-badge" id="liveBadge">● LIVE</span>
+    </div>
+    <div class="time-bar">
+      <div class="time-item"><span class="time-key">경도</span><span class="time-val">140°E</span></div>
+      <div class="time-item"><span class="time-key">위도</span><span class="time-val">30–60°N</span></div>
+      <div class="time-item"><span class="time-key">단계</span><span class="time-val hi" id="headerStage">정체전선</span></div>
+      <div class="time-item"><span class="time-key">기압경도</span><span class="time-val hi" id="headerGrad">0.0 hPa/100km</span></div>
+    </div>
+    <canvas id="simCanvas" height="420"></canvas>
+    <div class="legend">
+      <div class="legend-item"><div class="legend-line" style="background:var(--warm-red);"></div>온난전선</div>
+      <div class="legend-item"><div class="legend-line" style="background:var(--cold-blue);"></div>한랭전선</div>
+      <div class="legend-item"><div class="legend-line" style="background:var(--purple);"></div>폐색전선</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--accent-cyan);"></div>저기압 중심 (L)</div>
+      <div class="legend-item"><div class="legend-dot" style="background:var(--warm-org);"></div>풍속 벡터</div>
+      <div class="legend-item"><div class="legend-line" style="background:var(--cold-cyan);opacity:0.5;height:8px;border-radius:4px;"></div>구름·강수</div>
+    </div>
+  </div>
+
+  <!-- ── 차트 영역 ── -->
+  <div class="chart-grid" style="grid-column:2;">
+    <div class="chart-card">
+      <div class="card-title">기압 시계열</div>
+      <canvas id="chartPressure" height="160"></canvas>
+    </div>
+    <div class="chart-card">
+      <div class="card-title">풍속 · 강수 시계열</div>
+      <canvas id="chartWind" height="160"></canvas>
+    </div>
+  </div>
+
+</div>
+
+<script>
+/* ═══════════════════════════════════════════════════════
+   STATE
+═══════════════════════════════════════════════════════ */
+const canvas = document.getElementById('simCanvas');
+const ctx = canvas.getContext('2d');
+let W, H;
+let animFrame = null;
+let playing = false;
+let speed = 1;
+let simDay = 0;
+let lastTs = null;
+let tick = 0;
+let particles = [];
+let cloudParticles = [];
+
+// Chart data
+const maxPoints = 80;
+const chartData = { labels: [], pressure: [], wind: [], rain: [] };
+
+/* ═══════════════════════════════════════════════════════
+   STAGE DEFINITIONS
+═══════════════════════════════════════════════════════ */
+const stages = [
+  {
+    name: '① 초기 상태 — 정체전선',
+    desc: '따뜻한 기단(mT)과 차가운 기단(cP)이 수평으로 접해 정체전선을 형성합니다. 대기는 안정적이며 기압 경도가 없습니다.',
+    colorL: '#0ff0',
+    minP: 1008, maxP: 1013,
+    labelColor: '#3b9eff', labelBg: 'rgba(59,158,255,0.12)',
+    labelText: '대기 평온',
+    accentHue: '200'
+  },
+  {
+    name: '② 파동 형성 — 전선파 발달',
+    desc: '상층 편서풍 기류의 수렴·발산으로 전선에 파동이 생깁니다. 저기압이 처음 발생하며 반시계 방향 순환이 시작됩니다.',
+    minP: 995, maxP: 1007,
+    labelColor: '#0fd4d4', labelBg: 'rgba(15,212,212,0.12)',
+    labelText: '전선파 발생',
+    accentHue: '180'
+  },
+  {
+    name: '③ 발달기 — 온난·한랭전선 분리',
+    desc: '저기압이 심화되면서 온난전선(빨강)이 동쪽으로, 한랭전선(파랑)이 남쪽으로 빠르게 이동합니다. 강한 비와 바람이 발생합니다.',
+    minP: 975, maxP: 994,
+    labelColor: '#ff9940', labelBg: 'rgba(255,153,64,0.12)',
+    labelText: '저기압 발달',
+    accentHue: '30'
+  },
+  {
+    name: '④ 최성기 — 저기압 최고 강도',
+    desc: '기압이 최저에 달하고 폐색전선(보라)이 형성됩니다. 광범위한 강수와 강풍이 발생하며 저기압 시스템이 최대 규모입니다.',
+    minP: 955, maxP: 974,
+    labelColor: '#a855f7', labelBg: 'rgba(168,85,247,0.12)',
+    labelText: '최성기',
+    accentHue: '280'
+  },
+  {
+    name: '⑤ 소멸기 — 폐색·약화',
+    desc: '폐색전선이 지배적이 되고 에너지 공급이 차단됩니다. 온도 경사가 소멸하면서 저기압이 약화되어 사라집니다.',
+    minP: 940, maxP: 954,
+    labelColor: '#ff5c40', labelBg: 'rgba(255,92,64,0.12)',
+    labelText: '소멸 진행',
+    accentHue: '10'
+  }
+];
+
+function getStageIdx(pressure) {
+  if (pressure >= 1008) return 0;
+  if (pressure >= 995) return 1;
+  if (pressure >= 975) return 2;
+  if (pressure >= 955) return 3;
+  return 4;
+}
+
+function getT() { return parseFloat(document.getElementById('pressureSlider').value); }
+
+/* ═══════════════════════════════════════════════════════
+   METRICS
+═══════════════════════════════════════════════════════ */
+function computeMetrics(p) {
+  const dp = 1013 - p; // depth
+  const t = dp / 73;   // 0–1
+  const wind = 12 + t * 48;
+  const rain = t < 0.1 ? 0 : Math.min(95, (t - 0.1) * 110);
+  const front = 2800 + t * 1800;
+  const vort = 0.2 + t * 12;
+  const radius = t < 0.1 ? null : (2500 - t * 1500);
+  const grad = t < 0.05 ? 0 : (dp / (radius || 500) * 100);
+  return { wind, rain, front, vort, radius, grad };
+}
+
+function updateMetrics() {
+  const p = getT();
+  const m = computeMetrics(p);
+  const idx = getStageIdx(p);
+  const s = stages[idx];
+
+  document.getElementById('pressureVal').textContent = Math.round(p);
+  document.getElementById('pressureStageLabel').textContent = s.labelText;
+  document.getElementById('pressureStageLabel').style.background = s.labelBg;
+  document.getElementById('pressureStageLabel').style.color = s.labelColor;
+  document.getElementById('stageName').textContent = s.name;
+  document.getElementById('stageDesc').textContent = s.desc;
+  document.getElementById('stageCard').style.borderLeftColor = s.labelColor;
+  document.getElementById('mPressure').textContent = Math.round(p) + ' hPa';
+  document.getElementById('mWind').textContent = m.wind.toFixed(1) + ' m/s';
+  document.getElementById('mRain').textContent = m.rain.toFixed(0) + ' %';
+  document.getElementById('mFront').textContent = m.front.toFixed(0) + ' km';
+  document.getElementById('mVort').textContent = m.vort.toFixed(1) + ' ×10⁻⁴';
+  document.getElementById('mRadius').textContent = m.radius ? m.radius.toFixed(0) + ' km' : '—';
+  document.getElementById('headerStage').textContent = s.name.replace(/[①②③④⑤] /, '').split(' — ')[0];
+  document.getElementById('headerGrad').textContent = m.grad.toFixed(2) + ' hPa/100km';
+
+  // stage dots
+  const dots = document.querySelectorAll('.dot');
+  dots.forEach((d, i) => {
+    d.classList.toggle('active', i === idx);
+    d.classList.toggle('passed', i < idx);
+  });
+}
+
+/* ═══════════════════════════════════════════════════════
+   WIND PARTICLES
+═══════════════════════════════════════════════════════ */
+function initParticles() {
+  particles = [];
+  for (let i = 0; i < 120; i++) {
+    particles.push({
+      x: Math.random() * W,
+      y: Math.random() * H,
+      age: Math.random() * 200,
+      maxAge: 150 + Math.random() * 100,
+      vx: 0, vy: 0, trail: []
+    });
+  }
+  cloudParticles = [];
+  for (let i = 0; i < 60; i++) {
+    cloudParticles.push({
+      x: Math.random() * W, y: Math.random() * H * 0.5,
+      r: 10 + Math.random() * 30, alpha: 0
+    });
+  }
+}
+
+function windField(x, y, p, t2) {
+  const dp = 1013 - p;
+  const strength = dp / 73;
+  const cx = W * 0.42, cy = H * 0.48;
+  const dx = x - cx, dy = y - cy;
+  const dist = Math.sqrt(dx * dx + dy * dy) + 1;
+  const r = Math.min(W, H) * 0.35;
+  const circ = (strength * 2.5) / (1 + dist / r);
+  // CCW circulation (north hemisphere)
+  let vx = circ * (dy / dist);
+  let vy = -circ * (dx / dist);
+  // Background westerlies
+  vx += 0.6 + strength * 0.4;
+  // Temperature front waviness
+  const frontY = H * 0.5 + Math.sin(x / W * Math.PI * 1.5 + t2 * 0.3) * H * 0.12 * strength;
+  if (y < frontY) vy += strength * 0.3;
+  else vy -= strength * 0.15;
+  return { vx, vy };
+}
+
+function updateParticles(p) {
+  const t2 = tick * 0.005;
+  const dp = 1013 - p;
+  const strength = dp / 73;
+
+  particles.forEach(pt => {
+    pt.age++;
+    if (pt.age > pt.maxAge) {
+      pt.x = Math.random() * W;
+      pt.y = Math.random() * H;
+      pt.age = 0;
+      pt.trail = [];
+    }
+    const { vx, vy } = windField(pt.x, pt.y, p, t2);
+    pt.vx = vx; pt.vy = vy;
+    pt.trail.push({ x: pt.x, y: pt.y });
+    if (pt.trail.length > 12) pt.trail.shift();
+    pt.x += vx;
+    pt.y += vy;
+    if (pt.x < 0) pt.x = W;
+    if (pt.x > W) pt.x = 0;
+    if (pt.y < 0) pt.y = H;
+    if (pt.y > H) pt.y = 0;
+  });
+
+  // Cloud particles follow near the fronts
+  cloudParticles.forEach(cp => {
+    const { vx, vy } = windField(cp.x, cp.y, p, t2);
+    cp.x += vx * 0.5;
+    cp.y += vy * 0.3;
+    if (cp.x < -50) cp.x = W + 50;
+    if (cp.x > W + 50) cp.x = -50;
+    if (cp.y < -50) cp.y = H * 0.5 + 50;
+    if (cp.y > H * 0.5 + 50) cp.y = -50;
+    // target alpha based on proximity to fronts
+    const frontY = H * 0.5 + Math.sin(cp.x / W * Math.PI * 1.5 + t2 * 0.3) * H * 0.12 * strength;
+    const nearFront = Math.abs(cp.y - frontY) < H * 0.08;
+    cp.alpha += (nearFront ? 0.25 * strength : 0) - cp.alpha * 0.05;
+  });
+}
+
+/* ═══════════════════════════════════════════════════════
+   DRAW
+═══════════════════════════════════════════════════════ */
+function draw() {
+  const p = getT();
+  const dp = 1013 - p;
+  const strength = dp / 73;
+  const t2 = tick * 0.005;
+  const idx = getStageIdx(p);
+  const cx = W * 0.42, cy = H * 0.48;
+
+  // Clear
+  ctx.clearRect(0, 0, W, H);
+  ctx.fillStyle = '#040a14';
+  ctx.fillRect(0, 0, W, H);
+
+  // Background: cold/warm zones
+  const frontBaseY = cy;
+  const frontAmplitude = H * 0.12 * strength;
+  const gradient1 = ctx.createLinearGradient(0, 0, 0, H);
+  gradient1.addColorStop(0, 'rgba(30,80,140,0.35)');
+  gradient1.addColorStop(0.5, 'rgba(10,30,60,0.2)');
+  gradient1.addColorStop(1, 'rgba(80,30,20,0.25)');
+  ctx.fillStyle = gradient1;
+  ctx.fillRect(0, 0, W, H);
+
+  // Cold air label
+  ctx.fillStyle = 'rgba(64,170,255,0.12)';
+  ctx.fillRect(0, 0, W, H * 0.38);
+  // Warm air label
+  ctx.fillStyle = 'rgba(255,100,60,0.08)';
+  ctx.fillRect(0, H * 0.62, W, H * 0.38);
+
+  // Isobars (concentric circles around low center)
+  if (strength > 0.02) {
+    const isoCount = 5;
+    const maxR = Math.min(W, H) * 0.45;
+    for (let i = isoCount; i >= 1; i--) {
+      const r = (i / isoCount) * maxR * (0.4 + strength * 0.6);
+      const isoP = p + i * (dp / isoCount);
+      ctx.beginPath();
+      ctx.arc(cx, cy, r, 0, Math.PI * 2);
+      const alpha = 0.08 + strength * 0.06;
+      ctx.strokeStyle = `rgba(100,160,255,${alpha})`;
+      ctx.lineWidth = 0.5;
+      ctx.setLineDash([4, 6]);
+      ctx.stroke();
+      ctx.setLineDash([]);
+
+      if (r > 30 && i % 2 === 0) {
+        ctx.fillStyle = `rgba(100,160,255,${alpha * 2})`;
+        ctx.font = `9px var(--font-mono, monospace)`;
+        ctx.fillText(Math.round(isoP) + '', cx + r * 0.7, cy - r * 0.7 + 4);
+      }
+    }
+  }
+
+  // ── FRONT LINES ──
+  const frontSteps = 120;
+  function frontY(xNorm, offset, amp) {
+    return cy + Math.sin(xNorm * Math.PI * 1.8 + t2 * 0.3 + offset) * amp;
+  }
+
+  // Draw warm front (red, NE)
+  if (idx >= 1) {
+    ctx.beginPath();
+    const warmAmp = frontAmplitude * (strength > 0.3 ? 1 : strength / 0.3);
+    for (let i = 0; i <= frontSteps; i++) {
+      const xn = i / frontSteps;
+      const x2 = xn * W;
+      const y2 = frontY(xn, 0, warmAmp);
+      if (i === 0) ctx.moveTo(x2, y2); else ctx.lineTo(x2, y2);
+    }
+    ctx.strokeStyle = 'rgba(255,80,60,0.85)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Warm front symbols (semicircles on the cold side)
+    for (let i = 5; i <= frontSteps - 5; i += 12) {
+      const xn = i / frontSteps;
+      const x2 = xn * W;
+      const y2 = frontY(xn, 0, warmAmp);
+      ctx.beginPath();
+      ctx.arc(x2, y2 - 5, 5, Math.PI, 0);
+      ctx.fillStyle = 'rgba(255,80,60,0.75)';
+      ctx.fill();
+    }
+  }
+
+  // Cold front (blue, moves faster southward)
+  if (idx >= 1) {
+    ctx.beginPath();
+    const coldOffset = strength * 0.8;
+    const coldAmp = frontAmplitude * 0.7 * (strength > 0.4 ? 1 : strength / 0.4);
+    for (let i = 0; i <= frontSteps; i++) {
+      const xn = i / frontSteps;
+      const x2 = xn * W;
+      const y2 = frontY(xn, Math.PI + coldOffset, coldAmp) + H * 0.06 * strength;
+      if (i === 0) ctx.moveTo(x2, y2); else ctx.lineTo(x2, y2);
+    }
+    ctx.strokeStyle = 'rgba(60,160,255,0.85)';
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+
+    // Cold front symbols (triangles pointing in direction of movement)
+    for (let i = 5; i <= frontSteps - 5; i += 12) {
+      const xn = i / frontSteps;
+      const x2 = xn * W;
+      const y2 = frontY(xn, Math.PI + coldOffset, coldAmp) + H * 0.06 * strength;
+      ctx.beginPath();
+      ctx.moveTo(x2, y2 + 8);
+      ctx.lineTo(x2 - 5, y2 - 2);
+      ctx.lineTo(x2 + 5, y2 - 2);
+      ctx.closePath();
+      ctx.fillStyle = 'rgba(60,160,255,0.75)';
+      ctx.fill();
+    }
+  }
+
+  // Occluded front (purple) — stage 3+
+  if (idx >= 3) {
+    const occAmt = Math.min(1, (strength - 0.55) / 0.3);
+    ctx.beginPath();
+    for (let i = 0; i <= frontSteps; i++) {
+      const xn = i / frontSteps;
+      const x2 = xn * W;
+      const y2 = frontY(xn, Math.PI * 0.5, frontAmplitude * 0.5) - H * 0.04;
+      if (i === 0) ctx.moveTo(x2, y2); else ctx.lineTo(x2, y2);
+    }
+    ctx.strokeStyle = `rgba(168,85,247,${0.6 * occAmt})`;
+    ctx.lineWidth = 2.5;
+    ctx.stroke();
+    // Occluded symbols alternating
+    for (let i = 5; i <= frontSteps - 5; i += 12) {
+      const xn = i / frontSteps;
+      const x2 = xn * W;
+      const y2 = frontY(xn, Math.PI * 0.5, frontAmplitude * 0.5) - H * 0.04;
+      if (Math.floor(i / 12) % 2 === 0) {
+        ctx.beginPath();
+        ctx.arc(x2, y2 - 5, 4.5, Math.PI, 0);
+        ctx.fillStyle = `rgba(168,85,247,${0.7 * occAmt})`;
+        ctx.fill();
+      } else {
+        ctx.beginPath();
+        ctx.moveTo(x2, y2 + 7);
+        ctx.lineTo(x2 - 4.5, y2 - 1);
+        ctx.lineTo(x2 + 4.5, y2 - 1);
+        ctx.closePath();
+        ctx.fillStyle = `rgba(168,85,247,${0.7 * occAmt})`;
+        ctx.fill();
+      }
+    }
+  }
+
+  // ── CLOUD / RAIN ──
+  if (strength > 0.05) {
+    cloudParticles.forEach(cp => {
+      if (cp.alpha < 0.01) return;
+      ctx.beginPath();
+      ctx.arc(cp.x, cp.y, cp.r, 0, Math.PI * 2);
+      ctx.fillStyle = `rgba(200,220,255,${Math.min(0.12, cp.alpha * 0.12)})`;
+      ctx.fill();
+    });
+    // Rain streaks near fronts
+    const rainAmt = (strength - 0.05) / 0.95;
+    const rainAlpha = rainAmt * 0.4;
+    for (let i = 0; i < 40 * rainAmt; i++) {
+      const xn = (i / 40 + t2 * 0.2) % 1;
+      const x2 = xn * W;
+      const frontBase = frontY(xn, 0, frontAmplitude);
+      for (let j = 0; j < 5; j++) {
+        const rx = x2 + (Math.random() - 0.5) * 40;
+        const ry = frontBase - 20 + Math.random() * 40;
+        ctx.beginPath();
+        ctx.moveTo(rx, ry);
+        ctx.lineTo(rx - 1, ry + 8);
+        ctx.strokeStyle = `rgba(150,200,255,${rainAlpha * Math.random()})`;
+        ctx.lineWidth = 0.8;
+        ctx.stroke();
+      }
+    }
+  }
+
+  // ── WIND PARTICLES ──
+  particles.forEach(pt => {
+    const { trail } = pt;
+    if (trail.length < 2) return;
+    const alpha = (pt.age / pt.maxAge) * 0.55;
+    const spd = Math.sqrt(pt.vx * pt.vx + pt.vy * pt.vy);
+    const hue = 180 + spd * 20;
+    ctx.beginPath();
+    for (let i = 0; i < trail.length; i++) {
+      if (i === 0) ctx.moveTo(trail[i].x, trail[i].y);
+      else ctx.lineTo(trail[i].x, trail[i].y);
+    }
+    ctx.strokeStyle = `hsla(${hue},80%,70%,${alpha})`;
+    ctx.lineWidth = 0.8;
+    ctx.stroke();
+    // Arrow head
+    if (trail.length > 3) {
+      const last = trail[trail.length - 1];
+      const prev = trail[trail.length - 3];
+      const angle = Math.atan2(last.y - prev.y, last.x - prev.x);
+      const hs = 4;
+      ctx.beginPath();
+      ctx.moveTo(last.x, last.y);
+      ctx.lineTo(last.x - hs * Math.cos(angle - 0.4), last.y - hs * Math.sin(angle - 0.4));
+      ctx.lineTo(last.x - hs * Math.cos(angle + 0.4), last.y - hs * Math.sin(angle + 0.4));
+      ctx.closePath();
+      ctx.fillStyle = `hsla(${hue},80%,70%,${alpha * 1.5})`;
+      ctx.fill();
+    }
+  });
+
+  // ── LOW CENTER ──
+  if (strength > 0.02) {
+    const glow = ctx.createRadialGradient(cx, cy, 0, cx, cy, 50 + strength * 60);
+    glow.addColorStop(0, `rgba(15,212,212,${0.35 * strength})`);
+    glow.addColorStop(1, 'rgba(15,212,212,0)');
+    ctx.fillStyle = glow;
+    ctx.beginPath();
+    ctx.arc(cx, cy, 50 + strength * 60, 0, Math.PI * 2);
+    ctx.fill();
+
+    ctx.beginPath();
+    ctx.arc(cx, cy, 12 + strength * 8, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(15,212,212,0.9)';
+    ctx.fill();
+
+    ctx.fillStyle = '#04101e';
+    ctx.font = 'bold ' + (14 + strength * 6) + 'px var(--font-body, sans-serif)';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('L', cx, cy + 1);
+
+    ctx.fillStyle = 'rgba(15,212,212,0.9)';
+    ctx.font = `bold ${Math.round(12)}px var(--font-mono, monospace)`;
+    ctx.fillText(Math.round(p) + ' hPa', cx, cy - 28 - strength * 10);
+  }
+
+  // High pressure indicators (corners)
+  const hPositions = [
+    {x: W * 0.1, y: H * 0.15},
+    {x: W * 0.85, y: H * 0.78}
+  ];
+  hPositions.forEach(hp => {
+    ctx.beginPath();
+    ctx.arc(hp.x, hp.y, 10, 0, Math.PI * 2);
+    ctx.fillStyle = 'rgba(255,160,60,0.6)';
+    ctx.fill();
+    ctx.fillStyle = '#fff';
+    ctx.font = 'bold 10px sans-serif';
+    ctx.textAlign = 'center';
+    ctx.textBaseline = 'middle';
+    ctx.fillText('H', hp.x, hp.y);
+  });
+
+  // ── LABELS ──
+  ctx.textAlign = 'start';
+  ctx.textBaseline = 'alphabetic';
+  ctx.fillStyle = 'rgba(64,170,255,0.6)';
+  ctx.font = '11px var(--font-body, sans-serif)';
+  ctx.fillText('차가운 기단 (cP)', 14, 24);
+  ctx.fillStyle = 'rgba(255,120,60,0.6)';
+  ctx.fillText('따뜻한 기단 (mT)', 14, H - 14);
+
+  // Stage name overlay (top right)
+  const stageLbl = stages[idx].name.replace(/[①②③④⑤] /, '');
+  ctx.fillStyle = `rgba(${hexToRgb(stages[idx].labelColor)},0.8)`;
+  ctx.font = '500 12px var(--font-body, sans-serif)';
+  ctx.textAlign = 'end';
+  ctx.fillText(stageLbl, W - 14, 22);
+
+  ctx.textAlign = 'start';
+  ctx.textBaseline = 'alphabetic';
+}
+
+function hexToRgb(hex) {
+  const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+  if (!result) return '150,150,150';
+  return `${parseInt(result[1],16)},${parseInt(result[2],16)},${parseInt(result[3],16)}`;
+}
+
+/* ═══════════════════════════════════════════════════════
+   CHARTS
+═══════════════════════════════════════════════════════ */
+const chartCfgBase = {
+  responsive: true,
+  animation: false,
+  plugins: { legend: { display: true, labels: { color: '#7a9fc0', font: { size: 10 } } } },
+  scales: {
+    x: { ticks: { color: '#3a5070', font: { size: 9 } }, grid: { color: 'rgba(30,46,66,0.8)' } },
+    y: { ticks: { color: '#3a5070', font: { size: 9 } }, grid: { color: 'rgba(30,46,66,0.8)' } }
+  }
+};
+
+const chartP = new Chart(document.getElementById('chartPressure'), {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [{
+      label: '중심 기압 (hPa)',
+      data: [],
+      borderColor: '#3b9eff',
+      backgroundColor: 'rgba(59,158,255,0.08)',
+      fill: true,
+      tension: 0.4, borderWidth: 2, pointRadius: 0
+    }]
+  },
+  options: { ...chartCfgBase, scales: { ...chartCfgBase.scales, y: { ...chartCfgBase.scales.y, min: 935, max: 1020 } } }
+});
+
+const chartW = new Chart(document.getElementById('chartWind'), {
+  type: 'line',
+  data: {
+    labels: [],
+    datasets: [
+      { label: '최대 풍속 (m/s)', data: [], borderColor: '#ff9940', backgroundColor: 'rgba(255,153,64,0.06)', fill: false, tension: 0.4, borderWidth: 2, pointRadius: 0, yAxisID: 'y' },
+      { label: '강수 면적 (%)', data: [], borderColor: '#60e8ff', backgroundColor: 'rgba(96,232,255,0.06)', fill: true, tension: 0.4, borderWidth: 2, pointRadius: 0, yAxisID: 'y1' }
+    ]
+  },
+  options: {
+    ...chartCfgBase,
+    scales: {
+      x: chartCfgBase.scales.x,
+      y: { ...chartCfgBase.scales.y, min: 0, max: 70, position: 'left' },
+      y1: { ...chartCfgBase.scales.y, min: 0, max: 100, position: 'right', grid: { drawOnChartArea: false } }
+    }
+  }
+});
+
+function pushChartPoint() {
+  const p = getT();
+  const m = computeMetrics(p);
+  const lbl = simDay.toFixed(1) + 'd';
+  chartData.labels.push(lbl);
+  chartData.pressure.push(p);
+  chartData.wind.push(parseFloat(m.wind.toFixed(1)));
+  chartData.rain.push(parseFloat(m.rain.toFixed(1)));
+  if (chartData.labels.length > maxPoints) {
+    chartData.labels.shift(); chartData.pressure.shift();
+    chartData.wind.shift(); chartData.rain.shift();
+  }
+  chartP.data.labels = chartData.labels;
+  chartP.data.datasets[0].data = chartData.pressure;
+  chartP.update();
+  chartW.data.labels = chartData.labels;
+  chartW.data.datasets[0].data = chartData.wind;
+  chartW.data.datasets[1].data = chartData.rain;
+  chartW.update();
+}
+
+/* ═══════════════════════════════════════════════════════
+   AUTO PLAY — sweeps pressure down then back up
+═══════════════════════════════════════════════════════ */
+let autoDir = -1; // -1 = decreasing, +1 = increasing
+let autoP = 1013;
+
+function stepAuto(dt) {
+  const rate = 3.5 * speed; // hPa/s simulation rate
+  autoP += autoDir * rate * dt;
+  if (autoP <= 940) { autoP = 940; autoDir = 1; }
+  if (autoP >= 1013) { autoP = 1013; autoDir = -1; }
+  document.getElementById('pressureSlider').value = autoP;
+  updateMetrics();
+}
+
+/* ═══════════════════════════════════════════════════════
+   LOOP
+═══════════════════════════════════════════════════════ */
+function loop(ts) {
+  animFrame = requestAnimationFrame(loop);
+  const dt = lastTs ? Math.min((ts - lastTs) / 1000, 0.1) : 0.016;
+  lastTs = ts;
+
+  if (playing) {
+    simDay += dt * speed * 0.5;
+    document.getElementById('simTime').textContent = simDay.toFixed(1) + ' 일';
+    stepAuto(dt);
+  }
+
+  tick++;
+  const p = getT();
+  updateParticles(p);
+  draw();
+
+  if (tick % 20 === 0 && playing) pushChartPoint();
+}
+
+/* ═══════════════════════════════════════════════════════
+   CONTROLS
+═══════════════════════════════════════════════════════ */
+function togglePlay() {
+  playing = !playing;
+  document.getElementById('playBtn').textContent = playing ? '⏸ 일시정지' : '▶ 자동 재생';
+  document.getElementById('playBtn').style.color = playing ? 'var(--accent-cyan)' : '';
+}
+
+function resetSim() {
+  playing = false;
+  document.getElementById('playBtn').textContent = '▶ 자동 재생';
+  document.getElementById('playBtn').style.color = '';
+  simDay = 0;
+  autoP = 1013; autoDir = -1;
+  document.getElementById('simTime').textContent = '0.0 일';
+  document.getElementById('pressureSlider').value = 1013;
+  chartData.labels = []; chartData.pressure = []; chartData.wind = []; chartData.rain = [];
+  chartP.data.labels = []; chartP.data.datasets[0].data = []; chartP.update();
+  chartW.data.labels = []; chartW.data.datasets[0].data = []; chartW.data.datasets[1].data = []; chartW.update();
+  updateMetrics();
+}
+
+function setSpeed(s) {
+  speed = s;
+  document.querySelectorAll('.speed-btn').forEach(b => {
+    b.classList.toggle('active', parseFloat(b.textContent) === s);
+  });
+}
+
+document.getElementById('pressureSlider').addEventListener('input', () => {
+  if (!playing) {
+    autoP = getT();
+    updateMetrics();
+    pushChartPoint();
+  }
+});
+
+/* ═══════════════════════════════════════════════════════
+   INIT
+═══════════════════════════════════════════════════════ */
+function resize() {
+  const rect = canvas.getBoundingClientRect();
+  const dpr = window.devicePixelRatio || 1;
+  const displayW = rect.width;
+  const displayH = 420;
+  canvas.width = displayW * dpr;
+  canvas.height = displayH * dpr;
+  canvas.style.height = displayH + 'px';
+  ctx.scale(dpr, dpr);
+  W = displayW;
+  H = displayH;
+  initParticles();
+}
+
+// Stage dots in header
+const dotsCont = document.getElementById('stageDots');
+for (let i = 0; i < 5; i++) {
+  const d = document.createElement('div');
+  d.className = 'dot' + (i === 0 ? ' active' : '');
+  d.title = stages[i].name;
+  dotsCont.appendChild(d);
+}
+
+window.addEventListener('resize', () => { resize(); });
+resize();
+updateMetrics();
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
